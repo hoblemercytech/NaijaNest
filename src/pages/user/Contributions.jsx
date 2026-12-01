@@ -56,7 +56,7 @@ export default function Contributions() {
               <StatusBadge status={c.status} />
             </div>
 
-            {c.start_date && (
+                       {c.start_date && c.status === 'ACTIVE' && (
               <Button
                 variant="ghost"
                 size="sm"
