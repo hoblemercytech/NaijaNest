@@ -54,32 +54,20 @@ export function useKycActions() {
    * Uploads the ID document first, then submits. The document goes up before
    * the record so a submission never references a file that failed to arrive.
    */
-  const submitKyc = useCallback(async (userId, form, file) => {
-    let documentPath = null;
+  
+const submitKyc = useCallback(async (userId, form) => {
+  const { error } = await supabase.rpc('nn_submit_kyc', {
+    p_full_name: form.fullName,
+    p_phone: form.phone,
+    p_date_of_birth: form.dateOfBirth,
+    p_address_line: form.address,
+    p_city: form.city || null,
+    p_state: form.state || null,
+  });
 
-    if (file) {
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-      const path = `${userId}/id-${Date.now()}.${ext}`;
-      const { error: uploadError } = await supabase.storage
-        .from('kyc-documents')
-        .upload(path, file, { upsert: true, contentType: file.type });
-      if (uploadError) throw uploadError;
-      documentPath = path;
-    }
+  if (error) throw error;
+}, []);
 
-    const { error } = await supabase.rpc('nn_submit_kyc', {
-      p_full_name: form.fullName,
-      p_phone: form.phone,
-      p_date_of_birth: form.dateOfBirth,
-      p_address_line: form.address,
-      p_city: form.city || null,
-      p_state: form.state || null,
-      p_id_type: form.idType,
-      p_id_number: form.idNumber,
-      p_document_path: documentPath,
-    });
-    if (error) throw error;
-  }, []);
 
   const reviewKyc = useCallback(async (userId, approve, reason) => {
     const { error } = await supabase.rpc('nn_review_kyc', {
