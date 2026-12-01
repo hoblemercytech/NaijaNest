@@ -10,6 +10,7 @@ import {
 } from '../../hooks/useCustomer';
 import { useRealtime, LIVE_TABLES } from '../../hooks/useRealtime';
 import { FREQUENCIES, PER_LABEL, NIGERIAN_BANKS } from '../../lib/banks';
+import { termLabel, monthsOf } from '../../lib/terms';
 import { money, shortDate, isoDate } from '../../lib/format';
 import { friendlyError } from '../../lib/errors';
 import { Card, CardHead, Stat } from '../../components/ui/Card';
@@ -37,13 +38,16 @@ export default function Dashboard() {
   // No address bar in an installed app, so the balance has to keep itself honest.
   useRealtime(LIVE_TABLES.USER, refreshAll);
 
-  const list = cycles.data || [];
   const balance = Number(summary.data?.current_balance ?? 0);
   const verified = profile?.kyc_verified;
- const savedIn = (c) =>
-  Number(c.contributed ?? 0) - Number(c.service_charge ?? 0) - Number(c.withdrawn ?? 0);
 
-  // A fixed term means fixed: money is locked until that plan completes.
+  const savedIn = (c) =>
+    Number(c.contributed ?? 0) - Number(c.service_charge ?? 0) - Number(c.withdrawn ?? 0);
+
+  // A closed cycle with nothing to withdraw has nothing left to show.
+  const list = (cycles.data || []).filter((c) => !(c.status === 'COMPLETED' && savedIn(c) <= 0));
+
+  // A cycle closes at the end of its last month. Until then the money is locked.
   const anyWithdrawable = list.some((c) => c.status === 'COMPLETED' && savedIn(c) > 0);
   const anyRunning = list.some((c) => c.status === 'ACTIVE' && savedIn(c) > 0);
 
@@ -76,9 +80,8 @@ export default function Dashboard() {
 
           {anyRunning && (
             <p className="panel-locked">
-              Your savings are still in progress. Once a plan reaches its full contribution
-              target it is completed, and you can request withdrawal for that plan after
-              KYC verification.
+              Your plan is still running. It closes at the end of its last month, and you can
+              then withdraw what you saved{verified ? '.' : ' after verifying your identity.'}
             </p>
           )}
         </section>
@@ -97,7 +100,7 @@ export default function Dashboard() {
           <Card large>
             <EmptyState
               title="You don't have a contribution plan yet"
-              message="Choose how much and how long you want to save for. Your collector activates it, then you start contributing."
+              message="Choose how much and for how many months you want to save. Your collector activates it, then you start contributing."
               Icon={FileQuestion}
               action={<Button onClick={() => setStartOpen(true)}>Start a plan</Button>}
             />
@@ -142,16 +145,18 @@ export default function Dashboard() {
 /* --------------------------------------------------------------- one plan */
 function CycleCard({ cycle, verified, onWithdraw }) {
   const isPending = cycle.status === 'PENDING_ACTIVATION';
-  const schedule = useCycleSchedule(isPending ? null : cycle.id);
-  useRealtime(LIVE_TABLES.USER, schedule.refetch, { enabled: !isPending });
+  const isClosed = cycle.status === 'COMPLETED';
+  // A closed cycle has no calendar to load or watch.
+  const schedule = useCycleSchedule(isPending || isClosed ? null : cycle.id);
+  useRealtime(LIVE_TABLES.USER, schedule.refetch, { enabled: !isPending && !isClosed });
   const [showDays, setShowDays] = useState(false);
 
   const total = cycle.periods ?? cycle.duration_days;
   const saved =
-  Number(cycle.contributed ?? 0) - Number(cycle.service_charge ?? 0) - Number(cycle.withdrawn ?? 0);
+    Number(cycle.contributed ?? 0) - Number(cycle.service_charge ?? 0) - Number(cycle.withdrawn ?? 0);
   const today = isoDate();
   const todayRow = schedule.data?.find((d) => d.contribution_date === today);
-  const canWithdraw = cycle.status === 'COMPLETED' && saved > 0 && verified;
+  const canWithdraw = isClosed && saved > 0 && verified;
 
   if (isPending) {
     return (
@@ -159,9 +164,56 @@ function CycleCard({ cycle, verified, onWithdraw }) {
         <CardHead title="Waiting for your collector" action={<StatusBadge status={cycle.status} />} />
         <p className="muted small">
           You asked for {money(cycle.daily_amount_snapshot)} {PER_LABEL[cycle.frequency] || 'a day'} for{' '}
-          {total} payments. {cycle.collector?.full_name || 'Your collector'} needs to activate it
-          before payment 1 starts.
+          {termLabel(cycle.frequency, total)}. {cycle.collector?.full_name || 'Your collector'} needs
+          to activate it before your first payment.
         </p>
+      </Card>
+    );
+  }
+
+  if (isClosed) {
+    return (
+      <Card large>
+        <CardHead
+          title={`${money(cycle.daily_amount_snapshot)} ${PER_LABEL[cycle.frequency] || 'a day'}`}
+          action={<StatusBadge status={cycle.status} />}
+        >
+          <p className="small muted" style={{ margin: '2px 0 0' }}>
+            {shortDate(cycle.start_date)} — {shortDate(cycle.expected_end_date)}
+          </p>
+        </CardHead>
+
+        <p className="muted small">
+          This cycle has closed. {saved > 0 ? 'Here is what you saved.' : 'Nothing is left to withdraw.'}
+        </p>
+
+        <dl className="detail-list" style={{ marginTop: 'var(--s-3)' }}>
+          <div><dt>You paid in</dt><dd className="num">{money(cycle.contributed)}</dd></div>
+          {Number(cycle.service_charge) > 0 && (
+            <div><dt>Service charge</dt><dd className="num">{money(cycle.service_charge)}</dd></div>
+          )}
+          {Number(cycle.withdrawn) > 0 && (
+            <div><dt>Already withdrawn</dt><dd className="num">{money(cycle.withdrawn)}</dd></div>
+          )}
+          <div><dt>Available to withdraw</dt><dd className="num">{money(saved)}</dd></div>
+          <div><dt>Collector</dt><dd>{cycle.collector?.full_name || '—'}</dd></div>
+        </dl>
+
+        {canWithdraw && (
+          <Button
+            variant="money"
+            block
+            onClick={() => onWithdraw(saved)}
+            style={{ marginTop: 'var(--s-4)' }}
+          >
+            Withdraw {money(saved)}
+          </Button>
+        )}
+        {saved > 0 && !verified && (
+          <Link to="/verification" className="btn btn-outline btn-block" style={{ marginTop: 'var(--s-4)' }}>
+            Verify your identity to withdraw
+          </Link>
+        )}
       </Card>
     );
   }
@@ -187,47 +239,30 @@ function CycleCard({ cycle, verified, onWithdraw }) {
         <span className="num">{money(saved)} saved</span>
       </div>
 
-      {cycle.status === 'ACTIVE' && (
-        <div className="grid-2" style={{ marginTop: 'var(--s-4)' }}>
-          <Stat
-            label="Due now"
-            value={todayRow ? money(todayRow.expected_amount) : '—'}
-            foot={todayRow ? (todayRow.status === 'PAID' ? 'Paid' : 'Not paid yet') : 'Nothing due today'}
-            Icon={Banknote}
-            tone={todayRow?.status === 'PAID' ? 'ok' : 'warn'}
-          />
-          <Stat
-            label="Payments made"
-            value={`${cycle.days_paid} / ${total}`}
-            foot={cycle.days_missed > 0 ? `${cycle.days_missed} missed` : 'On track'}
-            Icon={CalendarCheck}
-            tone={cycle.days_missed > 0 ? 'warn' : 'ok'}
-          />
-        </div>
-      )}
+      <div className="grid-2" style={{ marginTop: 'var(--s-4)' }}>
+        <Stat
+          label="Due now"
+          value={todayRow ? money(todayRow.expected_amount) : '—'}
+          foot={todayRow ? (todayRow.status === 'PAID' ? 'Paid' : 'Not paid yet') : 'Nothing due today'}
+          Icon={Banknote}
+          tone={todayRow?.status === 'PAID' ? 'ok' : 'warn'}
+        />
+        <Stat
+          label="Payments made"
+          value={`${cycle.days_paid} / ${total}`}
+          foot={cycle.days_missed > 0 ? `${cycle.days_missed} missed` : 'On track'}
+          Icon={CalendarCheck}
+          tone={cycle.days_missed > 0 ? 'warn' : 'ok'}
+        />
+      </div>
 
       <dl className="detail-list" style={{ marginTop: 'var(--s-4)' }}>
         <div><dt>Collector</dt><dd>{cycle.collector?.full_name || '—'}</dd></div>
         {cycle.collector?.phone && (
           <div><dt>Phone</dt><dd className="num">{cycle.collector.phone}</dd></div>
         )}
+        <div><dt>Closes</dt><dd>{shortDate(cycle.expected_end_date)}, end of the month</dd></div>
       </dl>
-
-      {canWithdraw && (
-        <Button
-          variant="money"
-          block
-          onClick={() => onWithdraw(saved)}
-          style={{ marginTop: 'var(--s-4)' }}
-        >
-          Withdraw {money(saved)}
-        </Button>
-      )}
-      {cycle.status === 'COMPLETED' && saved > 0 && !verified && (
-        <Link to="/verification" className="btn btn-outline btn-block" style={{ marginTop: 'var(--s-4)' }}>
-          Verify your identity to withdraw
-        </Link>
-      )}
 
       <Button
         variant="ghost"
@@ -245,7 +280,7 @@ function CycleCard({ cycle, verified, onWithdraw }) {
             <ErrorState message={schedule.error} onRetry={schedule.refetch} />
           )}
           {!schedule.loading && !schedule.error && (
-            <ContributionCalendar days={schedule.data || []} />
+            <ContributionCalendar days={schedule.data || []} startDate={cycle.start_date} />
           )}
         </div>
       )}
@@ -294,7 +329,12 @@ function StartCycleModal({ open, onClose, onDone }) {
 
   const freq = FREQUENCIES.find((f) => f.value === frequency);
   const plan = plans.data?.find((p) => p.id === planId);
-  const target = plan ? Number(plan.daily_amount) * periods : 0;
+
+  // Daily plans run over whole calendar months, so the estimate uses an average month.
+  const monthsN = monthsOf(periods);
+  const target = plan
+    ? Math.round(Number(plan.daily_amount) * (frequency === 'DAILY' ? monthsN * 30.4 : periods))
+    : 0;
 
   // A plan may not offer every frequency, and a term only exists within one.
   const available = (plans.data || []).filter(
@@ -401,10 +441,23 @@ function StartCycleModal({ open, onClose, onDone }) {
 
           {plan && (
             <p className="choice-total">
-              Paying every time, you'd save <strong className="num">{money(target)}</strong> over{' '}
-              {periods} {freq.unit}. Miss one and you simply save less — nothing is owed.
+              {frequency === 'DAILY' ? (
+                <>
+                  Your plan follows the calendar. You pay once a day, every day for{' '}
+                  {termLabel(frequency, periods)}. Paying every day you would save about{' '}
+                  <strong className="num">{money(target)}</strong>. The exact total depends on how
+                  many days those months have.
+                </>
+              ) : (
+                <>
+                  Paying every time, you'd save <strong className="num">{money(target)}</strong> over{' '}
+                  {periods} {freq.unit}.
+                </>
+              )}
               <br />
-              <strong>Your savings stay locked until the term ends.</strong>
+              Miss a day and you simply save less — nothing is owed.
+              <br />
+              <strong>Your plan closes at the end of its last month. You can then withdraw what you saved.</strong>
             </p>
           )}
         </>
@@ -470,8 +523,8 @@ function WithdrawModal({ open, onClose, cycle, amount, onDone }) {
       </div>
 
       <p className="muted small">
-        This plan has completed, so this is everything you contributed to it. Send your bank
-        details and the office will transfer it.
+        This plan has closed, so this is what you saved in it. Send your bank details and the
+        office will transfer it.
       </p>
 
       <Select
