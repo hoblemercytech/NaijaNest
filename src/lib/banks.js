@@ -47,11 +47,11 @@ export const FREQUENCIES = [
     unit: 'days',
     every: 'every day',
     terms: [
-      { periods: 30, label: '30 days' },
-      { periods: 60, label: '60 days' },
-      { periods: 90, label: '90 days' },
-      { periods: 180, label: '6 months' },
-      { periods: 365, label: '1 year' },
+ { periods: 30,  label: '1 month' },
+{ periods: 60,  label: '2 months' },
+{ periods: 90,  label: '3 months' },
+{ periods: 180, label: '6 months' },
+{ periods: 365, label: '1 year' },
     ],
   },
   {
