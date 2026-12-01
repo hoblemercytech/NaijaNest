@@ -5,6 +5,7 @@ import { money, shortDate, isoDate } from '../../lib/format';
 import { friendlyError } from '../../lib/errors';
 import { Card } from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
+import { termLabel } from '../../lib/terms';
 import Modal from '../../components/ui/Modal';
 import { Input, Textarea } from '../../components/ui/Field';
 import { EmptyState, ErrorState, SkeletonLines } from '../../components/ui/States';
@@ -60,15 +61,9 @@ export default function Cycles() {
                 <dt>Frequency</dt>
                 <dd>{FREQUENCY_LABEL[c.frequency] || 'daily'}</dd>
               </div>
-              <div>
+                         <div>
                 <dt>Term</dt>
-                <dd className="num">{c.periods ?? c.duration_days} payments</dd>
-              </div>
-              <div>
-                <dt>If they pay every time</dt>
-                <dd className="num">
-                  {money(c.daily_amount_snapshot * (c.periods ?? c.duration_days))}
-                </dd>
+                <dd>{termLabel(c.frequency, c.periods ?? c.duration_days)}</dd>
               </div>
               <div><dt>Requested</dt><dd>{shortDate(c.created_at)}</dd></div>
             </dl>
@@ -127,7 +122,7 @@ function ActivateModal({ cycle, onClose, onDone }) {
         type="date"
         value={startDate}
         onChange={(e) => setStartDate(e.target.value)}
-        hint="Every payment date is generated from this. It cannot be changed afterwards."
+               hint="The cycle covers the whole calendar month. Days before this date are optional catch-up days, and this date is the first payment due."
       />
     </Modal>
   );
