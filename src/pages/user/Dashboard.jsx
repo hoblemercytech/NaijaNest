@@ -79,9 +79,10 @@ export default function Dashboard() {
           )}
 
           {anyRunning && (
-            <p className="panel-locked">
-              Your plan is still running. It closes at the end of its last month, and you can
-              then withdraw what you saved{verified ? '.' : ' after verifying your identity.'}
+                 <p className="panel-locked">
+              Your plan is still running. It closes at the end of its last month, or as soon as
+              you have paid every day. You can then withdraw what you saved
+              {verified ? '.' : ' after verifying your identity.'}
             </p>
           )}
         </section>
@@ -184,7 +185,7 @@ function CycleCard({ cycle, verified, onWithdraw }) {
         </CardHead>
 
         <p className="muted small">
-          This cycle has closed. {saved > 0 ? 'Here is what you saved.' : 'Nothing is left to withdraw.'}
+                    This cycle is complete. {saved > 0 ? 'Here is what you saved.' : 'Nothing is left to withdraw.'}
         </p>
 
         <dl className="detail-list" style={{ marginTop: 'var(--s-3)' }}>
@@ -261,7 +262,7 @@ function CycleCard({ cycle, verified, onWithdraw }) {
         {cycle.collector?.phone && (
           <div><dt>Phone</dt><dd className="num">{cycle.collector.phone}</dd></div>
         )}
-        <div><dt>Closes</dt><dd>{shortDate(cycle.expected_end_date)}, end of the month</dd></div>
+               <div><dt>Closes</dt><dd>{shortDate(cycle.expected_end_date)}, or sooner once every day is paid</dd></div>
       </dl>
 
       <Button
@@ -457,7 +458,7 @@ function StartCycleModal({ open, onClose, onDone }) {
               <br />
               Miss a day and you simply save less — nothing is owed.
               <br />
-              <strong>Your plan closes at the end of its last month. You can then withdraw what you saved.</strong>
+             <strong>Your plan closes at the end of its last month, or as soon as every day is paid. You can then withdraw what you saved.</strong>
             </p>
           )}
         </>
