@@ -101,12 +101,15 @@ export default function Pay() {
         <Card large>
           <EmptyState
             title={`Your plan is ${open.status.toLowerCase().replace(/_/g, ' ')}`}
-            message="Payments can only be made once your collector activates the plan."
+            message={
+              open.status === 'COMPLETED'
+                ? 'This plan is complete. You can withdraw your savings from your dashboard.'
+                : 'Payments can only be made once your collector activates the plan.'
+            }
             Icon={Clock3}
           />
         </Card>
       )}
-
       {!loading && open?.status === 'ACTIVE' && (
         <>
           {activeCycles.length > 1 && (
@@ -234,9 +237,9 @@ export default function Pay() {
               <span className="panel-note-icon"><Info size={17} strokeWidth={1.9} /></span>
               <div>
                 <h4>Paying ahead is fine</h4>
-                <p>
-                  Cover several payments at once if it suits you. It does not shorten your
-                  term or unlock your savings early — the plan still ends on its own date.
+                              <p>
+                  Cover several payments at once if it suits you. If you pay every day of your
+                  plan, it completes straight away and you can withdraw your savings.
                 </p>
               </div>
             </div>
